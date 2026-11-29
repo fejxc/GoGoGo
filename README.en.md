@@ -1,7 +1,21 @@
+<div align="center">
+
+<img src="docs/images/LOGO.png" width="120" alt="AnyGo"/>
+
 # AnyGo
 
-AnyGo is an open-source fake location tool for Android, built on the Android Mock Location API and the AMap SDK. It supports map-based location picking, address search, coordinate input, history records, and a floating joystick.
+**An open-source fake location tool for Android, built on the Mock Location API and AMap SDK**
 
-> Forked from [ZCShou/GoGoGo](https://github.com/ZCShou/GoGoGo) under the **GPL-3.0** license. Credits to the original author [ZCShou](https://github.com/ZCShou). This repository contains major changes (see the Chinese README) and is likewise released under **GPL-3.0**.
+[![Build](https://img.shields.io/github/actions/workflow/status/fejxc/GoGoGo/build-check.yml?branch=master&label=CI)](https://github.com/fejxc/GoGoGo/actions)
+[![Release](https://img.shields.io/github/v/release/fejxc/GoGoGo)](https://github.com/fejxc/GoGoGo/releases)
+[![License](https://img.shields.io/github/license/fejxc/GoGoGo)](LICENSE)
+
+</div>
+
+---
+
+AnyGo supports map-based location picking, address search, coordinate input, route simulation with a floating joystick, favorites, history, and GPX import/export. Simulated data follows real GPS characteristics: smooth movement, displacement-based speed, and randomized accuracy/satellite counts.
+
+> Forked from [ZCShou/GoGoGo](https://github.com/ZCShou/GoGoGo) (GPL-3.0) with the map SDK migrated from Baidu to AMap. Credits to the original author [ZCShou](https://github.com/ZCShou). This repository is likewise released under **GPL-3.0**.
 
 See the [Chinese README](README.md) for full documentation, build instructions, and the disclaimer.
