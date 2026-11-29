@@ -251,6 +251,19 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
         mMapView.onResume();
         mSensorManager.registerListener(this, mSensorAccelerometer, SensorManager.SENSOR_DELAY_UI);
         mSensorManager.registerListener(this, mSensorMagnetic, SensorManager.SENSOR_DELAY_UI);
+
+        // 服务可能已被通知栏"停止模拟"动作终止：同步界面状态（按钮/状态条/模拟标记）
+        if (!ServiceGo.sRunning && isMockServStart) {
+            isMockServStart = false;
+            ServiceGo.setStatusListener(null);
+            if (mMockMarker != null) {
+                mMockMarker.remove();
+                mMockMarker = null;
+            }
+            mStatusChip.setVisibility(View.GONE);
+            mButtonStart.setImageResource(R.drawable.ic_position);
+        }
+
         super.onResume();
     }
 

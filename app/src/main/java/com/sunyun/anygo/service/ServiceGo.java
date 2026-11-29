@@ -49,6 +49,8 @@ public class ServiceGo extends Service {
     private static int sTick = 0;
     private static boolean sFusedChecked = false;    // 当前机型是否已探测过 fused Provider
     private static boolean sFusedAvailable = true;   // fused Provider 是否可用
+    private static boolean sPassiveChecked = false;  // 当前机型是否已探测过 passive Provider
+    private static boolean sPassiveAvailable = true; // passive Provider 是否可用
 
     /** 模拟位置状态回调（约 1s 一次，子线程回调，消费方自行切主线程） */
     public interface OnMockStatusListener {
@@ -99,6 +101,7 @@ public class ServiceGo extends Service {
     private static final int SERVICE_GO_NOTE_ID = 1;
     private static final String SERVICE_GO_NOTE_ACTION_JOYSTICK_SHOW = "ShowJoyStick";
     private static final String SERVICE_GO_NOTE_ACTION_JOYSTICK_HIDE = "HideJoyStick";
+    private static final String SERVICE_GO_NOTE_ACTION_STOP = "StopMock";
     private static final String SERVICE_GO_NOTE_CHANNEL_ID = "SERVICE_GO_NOTE";
     private static final String SERVICE_GO_NOTE_CHANNEL_NAME = "SERVICE_GO_NOTE";
     private NoteActionReceiver mActReceiver;
@@ -127,6 +130,10 @@ public class ServiceGo extends Service {
         // 融合定位 Provider（国产 ROM 与微信/Keep 等常用），部分机型不存在该 Provider，失败忽略
         removeTestProviderFused();
         addTestProviderFused();
+
+        // 被动定位 Provider（部分 App 直接读 passive 位置），不支持机型静默降级
+        removeTestProviderPassive();
+        addTestProviderPassive();
 
         sRunning = true;
         sCurLng = mCurLng;
@@ -190,6 +197,7 @@ public class ServiceGo extends Service {
         removeTestProviderNetwork();
         removeTestProviderGPS();
         removeTestProviderFused();
+        removeTestProviderPassive();
 
         sRunning = false;
         sStatusListener = null;
@@ -221,6 +229,8 @@ public class ServiceGo extends Service {
         PendingIntent showPendingPI = PendingIntent.getBroadcast(this, 0, showIntent, PendingIntent.FLAG_IMMUTABLE);
         Intent hideIntent = new Intent(SERVICE_GO_NOTE_ACTION_JOYSTICK_HIDE);
         PendingIntent hidePendingPI = PendingIntent.getBroadcast(this, 0, hideIntent, PendingIntent.FLAG_IMMUTABLE);
+        Intent stopIntent = new Intent(SERVICE_GO_NOTE_ACTION_STOP);
+        PendingIntent stopPendingPI = PendingIntent.getBroadcast(this, 2, stopIntent, PendingIntent.FLAG_IMMUTABLE);
 
         Notification notification = new NotificationCompat.Builder(this, SERVICE_GO_NOTE_CHANNEL_ID)
                 .setChannelId(SERVICE_GO_NOTE_CHANNEL_ID)
@@ -229,6 +239,7 @@ public class ServiceGo extends Service {
                 .setContentIntent(clickPI)
                 .addAction(new NotificationCompat.Action(null, getResources().getString(R.string.note_show), showPendingPI))
                 .addAction(new NotificationCompat.Action(null, getResources().getString(R.string.note_hide), hidePendingPI))
+                .addAction(new NotificationCompat.Action(null, getResources().getString(R.string.note_stop), stopPendingPI))
                 .setSmallIcon(R.mipmap.ic_launcher)
                 .build();
 
@@ -279,7 +290,7 @@ public class ServiceGo extends Service {
                     Thread.sleep(100);
 
                     if (!isStop) {
-                        // 推进模拟：路线模式沿航点插值，否则摇杆平滑步进（每 tick 1/10 秒位移）
+                        // 内部状态每 100ms 平滑推进（路线插值 / 摇杆步进）
                         if (mRouteMode && !mRouteDone) {
                             advanceRoute();
                         } else if (mStepsRemaining > 0) {
@@ -288,24 +299,26 @@ public class ServiceGo extends Service {
                             mStepsRemaining--;
                         }
 
-                        // 速度按实际位移计算：静止=0，摇杆移动≈设定速度，传送跳变=0
-                        double disp = distanceMeters(mPrevLat, mPrevLng, mCurLat, mCurLng);
-                        if (mJumpFlag) {
-                            mCurSpeed = 0f;
-                            mJumpFlag = false;
-                        } else {
-                            mCurSpeed = (float) (disp / 0.1);
-                        }
-                        mPrevLng = mCurLng;
-                        mPrevLat = mCurLat;
-
-                        setLocationNetwork();
-                        setLocationGPS();
-                        setLocationFused();
-
-                        // 约 1s 节流：同步静态位置并通知监听方（主界面状态条/模拟点标记）
+                        // 位置注入按 1Hz 节奏（真实 GPS 输出频率；10Hz 注入本身就是特征）
                         sTick++;
                         if (sTick % 10 == 0) {
+                            // 速度按实际位移计算（自上次注入起，约 1s）：静止=0，移动≈设定速度，跳变=0
+                            double disp = distanceMeters(mPrevLat, mPrevLng, mCurLat, mCurLng);
+                            if (mJumpFlag) {
+                                mCurSpeed = 0f;
+                                mJumpFlag = false;
+                            } else {
+                                mCurSpeed = (float) (disp / 1.0);
+                            }
+                            mPrevLng = mCurLng;
+                            mPrevLat = mCurLat;
+
+                            setLocationNetwork();
+                            setLocationGPS();
+                            setLocationFused();
+                            setLocationPassive();
+
+                            // 同步静态位置并通知监听方（主界面状态条/模拟点标记）
                             sCurLng = mCurLng;
                             sCurLat = mCurLat;
                             sCurAlt = mCurAlt;
@@ -370,6 +383,10 @@ public class ServiceGo extends Service {
             loc.setTime(System.currentTimeMillis());    // 本地时间
             loc.setSpeed(mCurSpeed);                    // 实际位移速度（静止为 0）
             loc.setElapsedRealtimeNanos(SystemClock.elapsedRealtimeNanos());
+            // 真实 GPS 附带的辅助精度字段（SDK 默认值过于完美）
+            loc.setVerticalAccuracyMeters(5f + mRandom.nextFloat() * 10f);
+            loc.setSpeedAccuracyMetersPerSecond(1f + mRandom.nextFloat() * 2f);
+            loc.setBearingAccuracyDegrees(5f + mRandom.nextFloat() * 15f);
             Bundle bundle = new Bundle();
             bundle.putInt("satellites", 5 + mRandom.nextInt(8));   // 卫星数随机 5~12
             loc.setExtras(bundle);
@@ -467,10 +484,68 @@ public class ServiceGo extends Service {
             loc.setTime(System.currentTimeMillis());
             loc.setSpeed(mCurSpeed);
             loc.setElapsedRealtimeNanos(SystemClock.elapsedRealtimeNanos());
+            loc.setVerticalAccuracyMeters(5f + mRandom.nextFloat() * 10f);
+            loc.setSpeedAccuracyMetersPerSecond(1f + mRandom.nextFloat() * 2f);
+            loc.setBearingAccuracyDegrees(5f + mRandom.nextFloat() * 15f);
 
             mLocManager.setTestProviderLocation(LocationManager.FUSED_PROVIDER, loc);
         } catch (Exception e) {
             XLog.e("SERVICEGO: ERROR - setLocationFused");
+        }
+    }
+
+    private void removeTestProviderPassive() {
+        if (!sPassiveAvailable) {
+            return;
+        }
+        try {
+            if (mLocManager.isProviderEnabled(LocationManager.PASSIVE_PROVIDER)) {
+                mLocManager.setTestProviderEnabled(LocationManager.PASSIVE_PROVIDER, false);
+                mLocManager.removeTestProvider(LocationManager.PASSIVE_PROVIDER);
+            }
+        } catch (Exception e) {
+            XLog.e("SERVICEGO: ERROR - removeTestProviderPassive");
+        }
+    }
+
+    @SuppressLint("wrongconstant")
+    private void addTestProviderPassive() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                mLocManager.addTestProvider(LocationManager.PASSIVE_PROVIDER, false, false,
+                        false, false, true, true, true,
+                        ProviderProperties.POWER_USAGE_LOW, ProviderProperties.ACCURACY_FINE);
+            } else {
+                mLocManager.addTestProvider(LocationManager.PASSIVE_PROVIDER, false, false,
+                        false, false, true, true, true,
+                        Criteria.POWER_LOW, Criteria.ACCURACY_FINE);
+            }
+            sPassiveAvailable = true;
+        } catch (Exception e) {
+            // 部分机型不允许 mock passive：只记一次日志，之后静默跳过
+            sPassiveChecked = true;
+            sPassiveAvailable = false;
+            XLog.e("SERVICEGO: passive Provider 不可用，已停用被动定位模拟");
+        }
+    }
+
+    private void setLocationPassive() {
+        if (!sPassiveAvailable) {
+            return;
+        }
+        try {
+            Location loc = new Location(LocationManager.PASSIVE_PROVIDER);
+            loc.setAccuracy(4f + mRandom.nextFloat() * 10f);
+            loc.setAltitude(mCurAlt);
+            loc.setBearing(mCurBea);
+            loc.setLatitude(mCurLat);
+            loc.setLongitude(mCurLng);
+            loc.setTime(System.currentTimeMillis());
+            loc.setSpeed(mCurSpeed);
+            loc.setElapsedRealtimeNanos(SystemClock.elapsedRealtimeNanos());
+            mLocManager.setTestProviderLocation(LocationManager.PASSIVE_PROVIDER, loc);
+        } catch (Exception e) {
+            XLog.e("SERVICEGO: ERROR - setLocationPassive");
         }
     }
 
@@ -555,6 +630,12 @@ public class ServiceGo extends Service {
 
                 if (action.equals(SERVICE_GO_NOTE_ACTION_JOYSTICK_HIDE)) {
                     mJoyStick.hide();
+                }
+
+                if (action.equals(SERVICE_GO_NOTE_ACTION_STOP)) {
+                    // 通知栏一键停止：清理与 onDestroy 一致
+                    mJoyStick.hide();
+                    stopSelf();
                 }
             }
         }
