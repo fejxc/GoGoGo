@@ -49,8 +49,6 @@ public class ServiceGo extends Service {
     private static int sTick = 0;
     private static boolean sFusedChecked = false;    // 当前机型是否已探测过 fused Provider
     private static boolean sFusedAvailable = true;   // fused Provider 是否可用
-    private static boolean sPassiveChecked = false;  // 当前机型是否已探测过 passive Provider
-    private static boolean sPassiveAvailable = true; // passive Provider 是否可用
 
     /** 模拟位置状态回调（约 1s 一次，子线程回调，消费方自行切主线程） */
     public interface OnMockStatusListener {
@@ -131,10 +129,6 @@ public class ServiceGo extends Service {
         removeTestProviderFused();
         addTestProviderFused();
 
-        // 被动定位 Provider（部分 App 直接读 passive 位置），不支持机型静默降级
-        removeTestProviderPassive();
-        addTestProviderPassive();
-
         sRunning = true;
         sCurLng = mCurLng;
         sCurLat = mCurLat;
@@ -197,7 +191,6 @@ public class ServiceGo extends Service {
         removeTestProviderNetwork();
         removeTestProviderGPS();
         removeTestProviderFused();
-        removeTestProviderPassive();
 
         sRunning = false;
         sStatusListener = null;
@@ -299,26 +292,24 @@ public class ServiceGo extends Service {
                             mStepsRemaining--;
                         }
 
-                        // 位置注入按 1Hz 节奏（真实 GPS 输出频率；10Hz 注入本身就是特征）
+                        // 速度按实际位移计算：静止=0，摇杆移动≈设定速度，传送跳变=0
+                        double disp = distanceMeters(mPrevLat, mPrevLng, mCurLat, mCurLng);
+                        if (mJumpFlag) {
+                            mCurSpeed = 0f;
+                            mJumpFlag = false;
+                        } else {
+                            mCurSpeed = (float) (disp / 0.1);
+                        }
+                        mPrevLng = mCurLng;
+                        mPrevLat = mCurLat;
+
+                        setLocationNetwork();
+                        setLocationGPS();
+                        setLocationFused();
+
+                        // 约 1s 节流：同步静态位置并通知监听方（主界面状态条/模拟点标记）
                         sTick++;
                         if (sTick % 10 == 0) {
-                            // 速度按实际位移计算（自上次注入起，约 1s）：静止=0，移动≈设定速度，跳变=0
-                            double disp = distanceMeters(mPrevLat, mPrevLng, mCurLat, mCurLng);
-                            if (mJumpFlag) {
-                                mCurSpeed = 0f;
-                                mJumpFlag = false;
-                            } else {
-                                mCurSpeed = (float) (disp / 1.0);
-                            }
-                            mPrevLng = mCurLng;
-                            mPrevLat = mCurLat;
-
-                            setLocationNetwork();
-                            setLocationGPS();
-                            setLocationFused();
-                            setLocationPassive();
-
-                            // 同步静态位置并通知监听方（主界面状态条/模拟点标记）
                             sCurLng = mCurLng;
                             sCurLat = mCurLat;
                             sCurAlt = mCurAlt;
@@ -491,61 +482,6 @@ public class ServiceGo extends Service {
             mLocManager.setTestProviderLocation(LocationManager.FUSED_PROVIDER, loc);
         } catch (Exception e) {
             XLog.e("SERVICEGO: ERROR - setLocationFused");
-        }
-    }
-
-    private void removeTestProviderPassive() {
-        if (!sPassiveAvailable) {
-            return;
-        }
-        try {
-            if (mLocManager.isProviderEnabled(LocationManager.PASSIVE_PROVIDER)) {
-                mLocManager.setTestProviderEnabled(LocationManager.PASSIVE_PROVIDER, false);
-                mLocManager.removeTestProvider(LocationManager.PASSIVE_PROVIDER);
-            }
-        } catch (Exception e) {
-            XLog.e("SERVICEGO: ERROR - removeTestProviderPassive");
-        }
-    }
-
-    @SuppressLint("wrongconstant")
-    private void addTestProviderPassive() {
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                mLocManager.addTestProvider(LocationManager.PASSIVE_PROVIDER, false, false,
-                        false, false, true, true, true,
-                        ProviderProperties.POWER_USAGE_LOW, ProviderProperties.ACCURACY_FINE);
-            } else {
-                mLocManager.addTestProvider(LocationManager.PASSIVE_PROVIDER, false, false,
-                        false, false, true, true, true,
-                        Criteria.POWER_LOW, Criteria.ACCURACY_FINE);
-            }
-            sPassiveAvailable = true;
-        } catch (Exception e) {
-            // 部分机型不允许 mock passive：只记一次日志，之后静默跳过
-            sPassiveChecked = true;
-            sPassiveAvailable = false;
-            XLog.e("SERVICEGO: passive Provider 不可用，已停用被动定位模拟");
-        }
-    }
-
-    private void setLocationPassive() {
-        if (!sPassiveAvailable) {
-            return;
-        }
-        try {
-            Location loc = new Location(LocationManager.PASSIVE_PROVIDER);
-            loc.setAccuracy(4f + mRandom.nextFloat() * 10f);
-            loc.setAltitude(mCurAlt);
-            loc.setBearing(mCurBea);
-            loc.setLatitude(mCurLat);
-            loc.setLongitude(mCurLng);
-            loc.setTime(System.currentTimeMillis());
-            loc.setSpeed(mCurSpeed);
-            loc.setElapsedRealtimeNanos(SystemClock.elapsedRealtimeNanos());
-            mLocManager.setTestProviderLocation(LocationManager.PASSIVE_PROVIDER, loc);
-        } catch (Exception e) {
-            XLog.e("SERVICEGO: ERROR - setLocationPassive");
         }
     }
 
