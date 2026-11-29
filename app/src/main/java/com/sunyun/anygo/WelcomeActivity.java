@@ -33,6 +33,7 @@ public class WelcomeActivity extends AppCompatActivity {
     private static SharedPreferences preferences;
     private static final String KEY_ACCEPT_AGREEMENT = "KEY_ACCEPT_AGREEMENT";
     private static final String KEY_ACCEPT_PRIVACY = "KEY_ACCEPT_PRIVACY";
+    private static final String KEY_SKIP_WELCOME = "KEY_SKIP_WELCOME";     // 已完成首次协议流程，后续直接进应用
 
     private static boolean isPermission = false;
     private static final int SDK_PERMISSION_REQUEST = 127;
@@ -46,10 +47,19 @@ public class WelcomeActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        setContentView(R.layout.activity_welcome);
-
         // 生成默认参数的值（一定要尽可能早的调用，因为后续有些界面可能需要使用参数）
         PreferenceManager.setDefaultValues(this, R.xml.preferences_main, false);
+
+        // 已完成首次协议流程：后续启动直接进应用
+        preferences = getSharedPreferences(KEY_ACCEPT_AGREEMENT, MODE_PRIVATE);
+        boolean accepted = preferences.getBoolean(KEY_ACCEPT_AGREEMENT, false)
+                && preferences.getBoolean(KEY_ACCEPT_PRIVACY, false);
+        if (accepted && preferences.getBoolean(KEY_SKIP_WELCOME, false)) {
+            goToMain();
+            return;
+        }
+
+        setContentView(R.layout.activity_welcome);
 
         Button startBtn = findViewById(R.id.startButton);
         startBtn.setOnClickListener(v -> startMainActivity());
@@ -138,12 +148,21 @@ public class WelcomeActivity extends AppCompatActivity {
         }
 
         if (isPermission) {
-            Intent intent = new Intent(WelcomeActivity.this, MainActivity.class);
-            startActivity(intent);
-            WelcomeActivity.this.finish();
+            // 记录已进入过应用：下次启动跳过欢迎页
+            SharedPreferences.Editor editor = preferences.edit();
+            editor.putBoolean(KEY_SKIP_WELCOME, true);
+            editor.apply();
+
+            goToMain();
         } else {
             checkDefaultPermissions();
         }
+    }
+
+    private void goToMain() {
+        Intent intent = new Intent(WelcomeActivity.this, MainActivity.class);
+        startActivity(intent);
+        finish();
     }
 
     private void doAcceptation() {
