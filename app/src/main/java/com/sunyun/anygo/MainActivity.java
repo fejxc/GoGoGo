@@ -232,7 +232,8 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
         if (ServiceGo.sRunning) {
             isMockServStart = true;
             mButtonStart.setImageResource(R.drawable.ic_fly);
-            bindService(new Intent(this, ServiceGo.class), mConnection, BIND_AUTO_CREATE);
+            // 不带 BIND_AUTO_CREATE：服务生命周期由 startForegroundService/stopSelf 主导，
+            // 避免通知栏"停止模拟"后因存活的绑定被系统立刻重建服务（位置跳回默认点）
             ServiceGo.setStatusListener(mMockStatusListener);
             onMockPositionUpdate(ServiceGo.sCurLng, ServiceGo.sCurLat);
         }
@@ -956,7 +957,7 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
 
     private void startGoLocation() {
         Intent serviceGoIntent = new Intent(MainActivity.this, ServiceGo.class);
-        bindService(serviceGoIntent, mConnection, BIND_AUTO_CREATE);    // 绑定服务和活动，之后活动就可以去调服务的方法了
+        bindService(serviceGoIntent, mConnection, 0);    // 仅连接用于传送（Binder），生命周期由 start/stop 主导
         double[] latLng = MapUtils.gcj2wgs(mMarkLatLngMap.longitude, mMarkLatLngMap.latitude);
         serviceGoIntent.putExtra(LNG_MSG_ID, latLng[0]);
         serviceGoIntent.putExtra(LAT_MSG_ID, latLng[1]);
@@ -973,7 +974,12 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
     }
 
     private void stopGoLocation() {
-        unbindService(mConnection); // 解绑服务，服务要记得解绑，不要造成内存泄漏
+        try {
+            unbindService(mConnection); // 解绑服务，服务要记得解绑，不要造成内存泄漏
+        } catch (IllegalArgumentException e) {
+            // 通知栏停止等场景下绑定可能已被系统断开
+            XLog.i("unbindService: 绑定已断开");
+        }
         Intent serviceGoIntent = new Intent(MainActivity.this, ServiceGo.class);
         stopService(serviceGoIntent);
         isMockServStart = false;

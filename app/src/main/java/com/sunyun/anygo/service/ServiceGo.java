@@ -571,7 +571,7 @@ public class ServiceGo extends Service {
                 }
 
                 if (action.equals(SERVICE_GO_NOTE_ACTION_STOP)) {
-                    // 通知栏一键停止：清理与 onDestroy 一致
+                    // 通知栏一键停止：移除悬浮窗后由系统走 onDestroy 完整清理
                     mJoyStick.hide();
                     stopSelf();
                 }

@@ -369,7 +369,7 @@ public class RouteEditorActivity extends BaseActivity {
         intent.putExtra(ServiceGo.EXTRA_ROUTE_POINTS, pts);
         intent.putExtra(ServiceGo.EXTRA_ROUTE_SPEED, speed);
         startForegroundService(intent);
-        bindService(new Intent(this, ServiceGo.class), new ServiceGoConnection(), BIND_AUTO_CREATE);
+        bindService(new Intent(this, ServiceGo.class), new ServiceGoConnection(), 0);
 
         Toast.makeText(this, R.string.route_started, Toast.LENGTH_LONG).show();
         finish();
@@ -379,7 +379,10 @@ public class RouteEditorActivity extends BaseActivity {
     private class ServiceGoConnection implements android.content.ServiceConnection {
         @Override
         public void onServiceConnected(android.content.ComponentName name, android.os.IBinder service) {
-            unbindService(this);
+            try {
+                unbindService(this);
+            } catch (IllegalArgumentException ignored) {
+            }
         }
 
         @Override
