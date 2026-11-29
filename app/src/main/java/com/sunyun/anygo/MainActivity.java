@@ -1371,6 +1371,28 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
         registerReceiver(mDownloadBdRcv, new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE));
     }
 
+    /** 版本号数值比较：tag 形如 v1.2.0；返回 >0 表示 remote 更新。逐段取整数，缺失段按 0 */
+    private static int compareVersions(String remoteTag, String local) {
+        if (remoteTag == null || local == null) {
+            return -1;
+        }
+        String[] rs = remoteTag.replace("v", "").replace("V", "").trim().split("\\.");
+        String[] ls = local.replace("v", "").replace("V", "").trim().split("\\.");
+        try {
+            int len = Math.max(rs.length, ls.length);
+            for (int i = 0; i < len; i++) {
+                int ri = i < rs.length ? Integer.parseInt(rs[i].trim()) : 0;
+                int li = i < ls.length ? Integer.parseInt(ls[i].trim()) : 0;
+                if (ri != li) {
+                    return Integer.compare(ri, li);
+                }
+            }
+        } catch (NumberFormatException e) {
+            return -1;   // 解析失败按无更新处理，避免误弹
+        }
+        return 0;
+    }
+
     private void checkUpdateVersion(boolean result) {
         String mapApiUrl = "https://api.github.com/repos/fejxc/GoGoGo/releases/latest";
 
@@ -1394,8 +1416,7 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
                             String curVersion = GoUtils.getVersionName(MainActivity.this);
 
                             if (curVersion != null
-                                    && (!getRetJson.getString("name").contains(curVersion)
-                                    || !getRetJson.getString("tag_name").contains(curVersion))) {
+                                    && compareVersions(getRetJson.getString("tag_name"), curVersion) > 0) {
                                 final android.app.AlertDialog alertDialog = new android.app.AlertDialog.Builder(MainActivity.this).create();
                                 alertDialog.show();
                                 alertDialog.setCancelable(false);
