@@ -3,7 +3,6 @@
     <string name="app_settings">设置</string>
     <string name="app_history">历史记录</string>
     <string name="app_author">sunyun</string>
-    <string name="app_email">zcsexp@gmail.com</string>
     <string name="app_statement">仅供学习使用，否则后果自负！</string>
     <string name="app_service_tips">AnyGo 服务正在运行中</string>
     <string name="app_agreement">用户协议</string>
@@ -36,9 +35,6 @@
     <string name="app_error_location">请先选择位置</string>
     <string name="app_error_dev">开发者模式未开启，无法跳转！请自行搜索开启方法</string>
     <string name="app_error_param">非法参数</string>
-    <string name="app_error_protocol">请先阅读并接收用户协议</string>
-    <string name="app_error_username">用户名不合法</string>
-    <string name="app_error_code">注册码不能为空</string>
     <string name="app_error_longitude">经度超出限制!\n取值：-180.0 ~ 180.0</string>
     <string name="app_error_latitude">纬度超出限制!\n取值：-90.0 ~ 90.0</string>
     <string name="app_search_null">没有匹配结果，请重新搜索</string>
@@ -146,7 +142,6 @@
     <string name="fav_export_fail">收藏导出失败</string>
     <string name="fav_import_fail">收藏导入失败</string>
     <string name="fav_imported">已导入 %d 条收藏</string>
-    <string name="route_title">路线模拟</string>
     <string name="route_points_zero">在地图上点击添加路线点</string>
     <string name="route_points_fmt">已选 %d 个路线点</string>
     <string name="route_need_points">请先在地图上点选至少 2 个路线点</string>
@@ -163,7 +158,7 @@
     <string name="route_name_hint">路线名称</string>
     <string name="route_saved">路线已保存</string>
     <string name="route_none_saved">还没有保存过路线</string>
-    <string name="route_loaded">已载入路线</string>
+    <string name="route_loaded">已载入路线：%1$s</string>
     <string name="route_manage_delete">长按列表删除路线…</string>
     <string name="route_import_none">GPX 中未找到轨迹点</string>
     <string name="route_import_fail">GPX 解析失败</string>

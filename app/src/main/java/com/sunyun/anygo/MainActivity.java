@@ -83,6 +83,7 @@ import org.json.JSONObject;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Locale;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -900,7 +901,7 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
                 .setPositiveButton(getResources().getString(R.string.fav_added), (d, w) -> {
                     String n = input.getText().toString().trim();
                     if (n.isEmpty()) {
-                        n = String.format("%.5f, %.5f", lng, lat);
+                        n = String.format(Locale.US, "%.5f, %.5f", lng, lat);
                     }
 
                     ContentValues contentValues = new ContentValues();
@@ -938,7 +939,7 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
                 .title(getResources().getString(R.string.mock_marker_title)));
 
         mStatusChip.setText(getResources().getString(R.string.status_mocking,
-                String.format("%.5f, %.5f", lng, lat)));
+                String.format(Locale.US, "%.5f, %.5f", lng, lat)));
         mStatusChip.setVisibility(View.VISIBLE);
 
         // 蓝点跟随模拟位置：直接投递 GCJ-02 到定位图层（模拟期间真实定位不投递）

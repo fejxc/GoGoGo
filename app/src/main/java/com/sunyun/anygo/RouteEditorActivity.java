@@ -41,6 +41,7 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Locale;
 import java.util.List;
 
 /**
@@ -183,7 +184,7 @@ public class RouteEditorActivity extends BaseActivity {
                 .setPositiveButton(R.string.route_save, (d, w) -> {
                     String name = input.getText().toString().trim();
                     if (name.isEmpty()) {
-                        name = String.format("路线-%tF %<tT", System.currentTimeMillis());
+                        name = String.format(Locale.US, "路线-%tF %<tT", System.currentTimeMillis());
                     }
 
                     ContentValues cv = new ContentValues();

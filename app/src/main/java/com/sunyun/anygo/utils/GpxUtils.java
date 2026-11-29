@@ -5,6 +5,7 @@ import org.xmlpull.v1.XmlPullParserFactory;
 
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Locale;
 import java.util.List;
 
 /**
@@ -55,7 +56,7 @@ public class GpxUtils {
         sb.append("    <name>").append(escape(name)).append("</name>\n");
         sb.append("    <trkseg>\n");
         for (double[] pt : wgsPoints) {
-            sb.append(String.format("      <trkpt lat=\"%.8f\" lon=\"%.8f\" />\n", pt[1], pt[0]));
+            sb.append(String.format(Locale.US, "      <trkpt lat=\"%.8f\" lon=\"%.8f\" />\n", pt[1], pt[0]));
         }
         sb.append("    </trkseg>\n");
         sb.append("  </trk>\n");

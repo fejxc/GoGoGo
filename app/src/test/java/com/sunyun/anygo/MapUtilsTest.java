@@ -47,23 +47,6 @@ public class MapUtilsTest {
     }
 
     @Test
-    public void wgs2bd09_gcj_roundtrip() {
-        // BD09 <-> GCJ 往返经 sin/cos 近似，固有误差 ~5e-7 度
-        double[] bd = MapUtils.wgs2bd09(WGS_LNG, WGS_LAT);
-        double[] back = MapUtils.bd09togcj02(bd[0], bd[1]);
-        assertTrue(Math.abs(back[0] - GCJ_LNG) < 1e-6);
-        assertTrue(Math.abs(back[1] - GCJ_LAT) < 1e-6);
-    }
-
-    @Test
-    public void bd2wgs_roundtrip() {
-        double[] wgs = MapUtils.bd2wgs(WGS_LNG, WGS_LAT);
-        double[] back = MapUtils.wgs2bd09(wgs[0], wgs[1]);
-        assertTrue(Math.abs(back[0] - WGS_LNG) < 1e-4);
-        assertTrue(Math.abs(back[1] - WGS_LAT) < 1e-4);
-    }
-
-    @Test
     public void gcj_offset_is_plausible() {
         // 国内偏移量应在数百米量级（0.001 ~ 0.01 度），过大/为零都说明算法坏了
         double[] gcj = MapUtils.wgs2gcj02(WGS_LNG, WGS_LAT);

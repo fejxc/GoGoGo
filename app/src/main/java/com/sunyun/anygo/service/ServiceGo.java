@@ -35,6 +35,8 @@ import com.sunyun.anygo.R;
 import com.sunyun.anygo.joystick.JoyStick;
 
 public class ServiceGo extends Service {
+    /* FUSED_PROVIDER 系统常量 API 31 起才有；字符串形式在低版本同样安全（查不到 Provider 时走降级逻辑） */
+    private static final String FUSED_PROVIDER_NAME = "fused";
     // 定位相关变量
     public static final double DEFAULT_LAT = 36.667662;
     public static final double DEFAULT_LNG = 117.027707;
@@ -426,9 +428,9 @@ public class ServiceGo extends Service {
             return;
         }
         try {
-            if (mLocManager.isProviderEnabled(LocationManager.FUSED_PROVIDER)) {
-                mLocManager.setTestProviderEnabled(LocationManager.FUSED_PROVIDER, false);
-                mLocManager.removeTestProvider(LocationManager.FUSED_PROVIDER);
+            if (mLocManager.isProviderEnabled(FUSED_PROVIDER_NAME)) {
+                mLocManager.setTestProviderEnabled(FUSED_PROVIDER_NAME, false);
+                mLocManager.removeTestProvider(FUSED_PROVIDER_NAME);
             }
         } catch (Exception e) {
             // 部分机型无 fused Provider，忽略
@@ -443,15 +445,15 @@ public class ServiceGo extends Service {
         }
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                mLocManager.addTestProvider(LocationManager.FUSED_PROVIDER, true, true,
+                mLocManager.addTestProvider(FUSED_PROVIDER_NAME, true, true,
                         true, true, true, true,
                         true, ProviderProperties.POWER_USAGE_LOW, ProviderProperties.ACCURACY_FINE);
             } else {
-                mLocManager.addTestProvider(LocationManager.FUSED_PROVIDER, true, true,
+                mLocManager.addTestProvider(FUSED_PROVIDER_NAME, true, true,
                         true, true, true, true,
                         true, Criteria.POWER_LOW, Criteria.ACCURACY_FINE);
             }
-            mLocManager.setTestProviderEnabled(LocationManager.FUSED_PROVIDER, true);
+            mLocManager.setTestProviderEnabled(FUSED_PROVIDER_NAME, true);
             sFusedChecked = true;
         } catch (Exception e) {
             // 部分机型无 fused Provider：只记一次日志，之后静默跳过（原先每 100ms 刷一条）
@@ -466,7 +468,7 @@ public class ServiceGo extends Service {
             return;
         }
         try {
-            Location loc = new Location(LocationManager.FUSED_PROVIDER);
+            Location loc = new Location(FUSED_PROVIDER_NAME);
             loc.setAccuracy(4f + mRandom.nextFloat() * 10f);   // 精度随机 4~14 米
             loc.setAltitude(mCurAlt);
             loc.setBearing(mCurBea);
@@ -479,7 +481,7 @@ public class ServiceGo extends Service {
             loc.setSpeedAccuracyMetersPerSecond(1f + mRandom.nextFloat() * 2f);
             loc.setBearingAccuracyDegrees(5f + mRandom.nextFloat() * 15f);
 
-            mLocManager.setTestProviderLocation(LocationManager.FUSED_PROVIDER, loc);
+            mLocManager.setTestProviderLocation(FUSED_PROVIDER_NAME, loc);
         } catch (Exception e) {
             XLog.e("SERVICEGO: ERROR - setLocationFused");
         }

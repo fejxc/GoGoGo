@@ -29,6 +29,7 @@ import java.io.InputStream;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
+import java.util.Locale;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -229,7 +230,7 @@ public class FavoritesActivity extends BaseActivity {
                 item.put(KEY_NAME, name);
                 item.put(KEY_ADDRESS, address == null ? "" : address);
                 item.put(KEY_TIME, GoUtils.timeStamp2Date(Long.toString(timestamp)));
-                item.put(KEY_COORD, String.format("[%.6f, %.6f]", lng, lat));
+                item.put(KEY_COORD, String.format(Locale.US, "[%.6f, %.6f]", lng, lat));
                 item.put(KEY_LNG_RAW, cursor.getString(3));
                 item.put(KEY_LAT_RAW, cursor.getString(4));
                 mRecords.add(item);
