@@ -35,6 +35,7 @@ import java.util.Map;
 
 import com.sunyun.anygo.database.DataBaseHistoryLocation;
 import com.sunyun.anygo.utils.GoUtils;
+import com.sunyun.anygo.utils.MapUtils;
 
 public class HistoryActivity extends BaseActivity {
     public static final String KEY_ID = "KEY_ID";
@@ -145,22 +146,22 @@ public class HistoryActivity extends BaseActivity {
                 String Longitude = cursor.getString(2);
                 String Latitude = cursor.getString(3);
                 long TimeStamp = cursor.getInt(4);
-                String BD09Longitude = cursor.getString(5);
-                String BD09Latitude = cursor.getString(6);
-                Log.d("TB", ID + "\t" + Location + "\t" + Longitude + "\t" + Latitude + "\t" + TimeStamp + "\t" + BD09Longitude + "\t" + BD09Latitude);
+                // WGS-84 列（第 2/3 列）新旧数据均正确；地图显示坐标由其转 GCJ-02 得出
+                double[] gcjFetched = MapUtils.wgs2gcj02(Double.parseDouble(Longitude), Double.parseDouble(Latitude));
+                Log.d("TB", ID + "\t" + Location + "\t" + Longitude + "\t" + Latitude + "\t" + TimeStamp);
                 BigDecimal bigDecimalLongitude = BigDecimal.valueOf(Double.parseDouble(Longitude));
                 BigDecimal bigDecimalLatitude = BigDecimal.valueOf(Double.parseDouble(Latitude));
-                BigDecimal bigDecimalBDLongitude = BigDecimal.valueOf(Double.parseDouble(BD09Longitude));
-                BigDecimal bigDecimalBDLatitude = BigDecimal.valueOf(Double.parseDouble(BD09Latitude));
+                BigDecimal bigDecimalGcjLongitude = BigDecimal.valueOf(gcjFetched[0]);
+                BigDecimal bigDecimalGcjLatitude = BigDecimal.valueOf(gcjFetched[1]);
                 double doubleLongitude = bigDecimalLongitude.setScale(11, RoundingMode.HALF_UP).doubleValue();
                 double doubleLatitude = bigDecimalLatitude.setScale(11, RoundingMode.HALF_UP).doubleValue();
-                double doubleBDLongitude = bigDecimalBDLongitude.setScale(11, RoundingMode.HALF_UP).doubleValue();
-                double doubleBDLatitude = bigDecimalBDLatitude.setScale(11, RoundingMode.HALF_UP).doubleValue();
+                double doubleGcjLongitude = bigDecimalGcjLongitude.setScale(11, RoundingMode.HALF_UP).doubleValue();
+                double doubleGcjLatitude = bigDecimalGcjLatitude.setScale(11, RoundingMode.HALF_UP).doubleValue();
                 item.put(KEY_ID, Integer.toString(ID));
                 item.put(KEY_LOCATION, Location);
                 item.put(KEY_TIME, GoUtils.timeStamp2Date(Long.toString(TimeStamp)));
                 item.put(KEY_LNG_LAT_WGS, "[经度:" + doubleLongitude + " 纬度:" + doubleLatitude + "]");
-                item.put(KEY_LNG_LAT_CUSTOM, "[经度:" + doubleBDLongitude + " 纬度:" + doubleBDLatitude + "]");
+                item.put(KEY_LNG_LAT_CUSTOM, "[经度:" + doubleGcjLongitude + " 纬度:" + doubleGcjLatitude + "]");
                 data.add(item);
             }
             cursor.close();
@@ -319,24 +320,28 @@ public class HistoryActivity extends BaseActivity {
         mSearchLayout = findViewById(R.id.search_linear);
         mRecordListView = findViewById(R.id.record_list_view);
         mRecordListView.setOnItemClickListener((adapterView, view, i, l) -> {
-            String bd09Longitude;
-            String bd09Latitude;
+            String gcjLongitude;
+            String gcjLatitude;
             String name;
             name = (String) ((TextView) view.findViewById(R.id.LocationText)).getText();
-            String bd09LatLng = (String) ((TextView) view.findViewById(R.id.BDLatLngText)).getText();
-            bd09LatLng = bd09LatLng.substring(bd09LatLng.indexOf('[') + 1, bd09LatLng.indexOf(']'));
-            String[] latLngStr = bd09LatLng.split(" ");
-            bd09Longitude = latLngStr[0].substring(latLngStr[0].indexOf(':') + 1);
-            bd09Latitude = latLngStr[1].substring(latLngStr[1].indexOf(':') + 1);
+            // 读 WGS-84 文本转 GCJ-02（新旧数据均正确）
+            String wgsLatLng = (String) ((TextView) view.findViewById(R.id.WGSLatLngText)).getText();
+            wgsLatLng = wgsLatLng.substring(wgsLatLng.indexOf('[') + 1, wgsLatLng.indexOf(']'));
+            String[] latLngStr = wgsLatLng.split(" ");
+            String wgsLongitude = latLngStr[0].substring(latLngStr[0].indexOf(':') + 1);
+            String wgsLatitude = latLngStr[1].substring(latLngStr[1].indexOf(':') + 1);
+            double[] gcjFromWgs = MapUtils.wgs2gcj02(Double.parseDouble(wgsLongitude), Double.parseDouble(wgsLatitude));
+            gcjLongitude = String.valueOf(gcjFromWgs[0]);
+            gcjLatitude = String.valueOf(gcjFromWgs[1]);
 
-            // Random offset
+            // Random offset（在 GCJ-02 显示坐标上偏移）
             if(sharedPreferences.getBoolean("setting_random_offset", false)) {
-                String[] offsetResult = randomOffset(bd09Longitude, bd09Latitude);
-                bd09Longitude = offsetResult[0];
-                bd09Latitude = offsetResult[1];
+                String[] offsetResult = randomOffset(gcjLongitude, gcjLatitude);
+                gcjLongitude = offsetResult[0];
+                gcjLatitude = offsetResult[1];
             }
 
-            if (!MainActivity.showLocation(name, bd09Longitude, bd09Latitude)) {
+            if (!MainActivity.showLocation(name, gcjLongitude, gcjLatitude)) {
                 GoUtils.DisplayToast(this, getResources().getString(R.string.history_error_location));
             }
             this.finish();
