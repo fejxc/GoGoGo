@@ -151,6 +151,7 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
     private float mCurrentDirection = 0.0f;
     private boolean isFirstLoc = true; // 是否首次定位
     private boolean isMockServStart = false;
+    private boolean mBound = false;          // 当前 Activity 是否持有 ServiceGo 的绑定
     private ServiceGo.ServiceGoBinder mServiceBinder;
     private ServiceConnection mConnection;
     private FloatingActionButton mButtonStart;
@@ -209,7 +210,7 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
 
             @Override
             public void onServiceDisconnected(ComponentName name) {
-
+                mServiceBinder = null;
             }
         };
 
@@ -234,6 +235,7 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
             mButtonStart.setImageResource(R.drawable.ic_fly);
             // 不带 BIND_AUTO_CREATE：服务生命周期由 startForegroundService/stopSelf 主导，
             // 避免通知栏"停止模拟"后因存活的绑定被系统立刻重建服务（位置跳回默认点）
+            bindGoService();
             ServiceGo.setStatusListener(mMockStatusListener);
             onMockPositionUpdate(ServiceGo.sCurLng, ServiceGo.sCurLat);
         }
@@ -257,6 +259,7 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
         // 服务可能已被通知栏"停止模拟"动作终止：同步界面状态（按钮/状态条/模拟标记）
         if (!ServiceGo.sRunning && isMockServStart) {
             isMockServStart = false;
+            unbindGoService();
             ServiceGo.setStatusListener(null);
             if (mMockMarker != null) {
                 mMockMarker.remove();
@@ -281,11 +284,9 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
     protected void onDestroy() {
         XLog.i("MainActivity: onDestroy");
 
-        if (isMockServStart) {
-            unbindService(mConnection); // 解绑服务，服务要记得解绑，不要造成内存泄漏
-            Intent serviceGoIntent = new Intent(MainActivity.this, ServiceGo.class);
-            stopService(serviceGoIntent);
-        }
+        // 只解绑、不 stopService：模拟服务生命周期与 Activity 解耦，
+        // 旋转屏幕 / 切换深色模式等配置变更重建 Activity 时模拟不中断
+        unbindGoService();
         if (UPDATE_CHECK_ENABLED) {
             unregisterReceiver(mDownloadBdRcv);
         }
@@ -956,8 +957,8 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
     }
 
     private void startGoLocation() {
+        bindGoService();
         Intent serviceGoIntent = new Intent(MainActivity.this, ServiceGo.class);
-        bindService(serviceGoIntent, mConnection, 0);    // 仅连接用于传送（Binder），生命周期由 start/stop 主导
         double[] latLng = MapUtils.gcj2wgs(mMarkLatLngMap.longitude, mMarkLatLngMap.latitude);
         serviceGoIntent.putExtra(LNG_MSG_ID, latLng[0]);
         serviceGoIntent.putExtra(LAT_MSG_ID, latLng[1]);
@@ -974,12 +975,7 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
     }
 
     private void stopGoLocation() {
-        try {
-            unbindService(mConnection); // 解绑服务，服务要记得解绑，不要造成内存泄漏
-        } catch (IllegalArgumentException e) {
-            // 通知栏停止等场景下绑定可能已被系统断开
-            XLog.i("unbindService: 绑定已断开");
-        }
+        unbindGoService();
         Intent serviceGoIntent = new Intent(MainActivity.this, ServiceGo.class);
         stopService(serviceGoIntent);
         isMockServStart = false;
@@ -1011,7 +1007,16 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
             } else {
                 double[] latLng = MapUtils.gcj2wgs(mMarkLatLngMap.longitude, mMarkLatLngMap.latitude);
                 double alt = Double.parseDouble(sharedPreferences.getString("setting_altitude", "55.0"));
-                mServiceBinder.setPosition(latLng[0], latLng[1], alt);
+                if (mServiceBinder != null) {
+                    mServiceBinder.setPosition(latLng[0], latLng[1], alt);
+                } else {
+                    // Activity 刚重建、绑定尚未回调：服务运行中，直接用 start 分发新位置
+                    Intent serviceGoIntent = new Intent(MainActivity.this, ServiceGo.class);
+                    serviceGoIntent.putExtra(LNG_MSG_ID, latLng[0]);
+                    serviceGoIntent.putExtra(LAT_MSG_ID, latLng[1]);
+                    serviceGoIntent.putExtra(ALT_MSG_ID, alt);
+                    startService(serviceGoIntent);
+                }
                 Snackbar.make(v, "已传送到新位置", Snackbar.LENGTH_LONG)
                         .setAction("Action", null).show();
 
@@ -1376,6 +1381,29 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
             }
         };
         registerReceiver(mDownloadBdRcv, new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE));
+    }
+
+    /** 绑定 ServiceGo（不带 BIND_AUTO_CREATE）：仅用于取 Binder 传送，不参与服务生命周期；重复调用无副作用 */
+    private void bindGoService() {
+        if (mBound) {
+            return;
+        }
+        Intent serviceGoIntent = new Intent(MainActivity.this, ServiceGo.class);
+        mBound = bindService(serviceGoIntent, mConnection, 0);
+    }
+
+    /** 解绑 ServiceGo；绑定已被系统断开（如通知栏停止后）时 unbindService 会抛 IllegalArgumentException，忽略 */
+    private void unbindGoService() {
+        if (!mBound) {
+            return;
+        }
+        mBound = false;
+        mServiceBinder = null;
+        try {
+            unbindService(mConnection);
+        } catch (IllegalArgumentException e) {
+            XLog.i("unbindService: 绑定已断开");
+        }
     }
 
     /** 版本号数值比较：tag 形如 v1.2.0；返回 >0 表示 remote 更新。逐段取整数，缺失段按 0 */
