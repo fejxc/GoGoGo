@@ -1377,6 +1377,11 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
         mDownloadBdRcv = new BroadcastReceiver() {
             @Override
             public void onReceive(Context context, Intent intent) {
+                // 系统内任何应用的下载完成都会触发此广播：只处理本应用发起的那一次，且更新信息须仍有效
+                long downloadId = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1);
+                if (downloadId < 0 || downloadId != mDownloadId || mDownloadManager == null || mUpdateFilename == null) {
+                    return;
+                }
                 installNewVersion();
             }
         };
