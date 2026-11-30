@@ -10,6 +10,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.SharedPreferences;
 import android.location.Criteria;
 import android.location.Location;
 import android.location.LocationManager;
@@ -145,13 +146,15 @@ public class ServiceGo extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        // START_STICKY：进程被杀后系统以 null Intent 重启服务，沿用重启前的位置继续模拟
+        // START_STICKY：进程被杀后系统以 null Intent 重启服务。进程内存已丢失，
+        // 从持久化记录恢复被杀前的位置（无记录才落到默认点），避免用户被静默传到默认位置
         if (intent != null) {
             mCurLng = intent.getDoubleExtra(MainActivity.LNG_MSG_ID, DEFAULT_LNG);
             mCurLat = intent.getDoubleExtra(MainActivity.LAT_MSG_ID, DEFAULT_LAT);
             mCurAlt = intent.getDoubleExtra(MainActivity.ALT_MSG_ID, DEFAULT_ALT);
             mJumpFlag = true;
             mStepsRemaining = 0;
+            mRouteMode = false;
 
             // 路线模式：注入航点序列，沿路线连续移动
             if (intent.getBooleanExtra(EXTRA_ROUTE, false)) {
@@ -172,14 +175,31 @@ public class ServiceGo extends Service {
                     mJumpFlag = true;
                 }
             }
+        } else {
+            SharedPreferences prefs = getSharedPreferences(LastPositionStore.PREFS_NAME, MODE_PRIVATE);
+            double[] last = LastPositionStore.load(prefs);
+            if (last != null) {
+                mCurLng = last[0];
+                mCurLat = last[1];
+                mCurAlt = last[2];
+            }
+            mJumpFlag = true;
+            mStepsRemaining = 0;
         }
         sCurLng = mCurLng;
         sCurLat = mCurLat;
         sCurAlt = mCurAlt;
 
         mJoyStick.setCurrentPosition(mCurLng, mCurLat, mCurAlt);
+        persistLastPosition();
 
         return START_STICKY;
+    }
+
+    /** 把当前模拟位置落盘（apply 异步写），供 START_STICKY 重启时恢复 */
+    private void persistLastPosition() {
+        SharedPreferences prefs = getSharedPreferences(LastPositionStore.PREFS_NAME, MODE_PRIVATE);
+        LastPositionStore.save(prefs, mCurLng, mCurLat, mCurAlt);
     }
 
     @Override
@@ -315,6 +335,9 @@ public class ServiceGo extends Service {
                             sCurLng = mCurLng;
                             sCurLat = mCurLat;
                             sCurAlt = mCurAlt;
+                            if (sTick % 100 == 0) {
+                                persistLastPosition();    // 约 10s 一次，重启后恢复到被杀前的位置
+                            }
                             OnMockStatusListener l = sStatusListener;
                             if (l != null) {
                                 l.onMockPosition(mCurLng, mCurLat, mCurAlt);
@@ -591,6 +614,7 @@ public class ServiceGo extends Service {
             sCurLng = lng;
             sCurLat = lat;
             sCurAlt = alt;
+            persistLastPosition();
             mJoyStick.setCurrentPosition(mCurLng, mCurLat, mCurAlt);
             mLocHandler.sendEmptyMessage(HANDLER_MSG_ID);
 
