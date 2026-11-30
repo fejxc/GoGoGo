@@ -8,13 +8,11 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.location.Criteria;
 import android.location.LocationManager;
-import android.location.provider.ProviderProperties;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.net.wifi.WifiManager;
-import android.os.Build;
 import android.os.CountDownTimer;
 import android.provider.Settings;
 import android.view.Gravity;
@@ -22,12 +20,17 @@ import android.widget.Toast;
 
 import androidx.appcompat.app.AlertDialog;
 
+import com.elvishew.xlog.XLog;
+
 import java.text.SimpleDateFormat;
 import java.util.Date;
-import java.util.List;
 import java.util.Locale;
 
 public class GoUtils {
+    // 探测用 provider 名：与 ServiceGo 实际模拟的 gps/network/fused 隔离，
+    // 避免模拟运行中再次自检时把正在注入的 GPS 测试 provider 删掉
+    private static final String PROBE_PROVIDER = "anygo_probe";
+
     public static boolean isDeveloperOptionsEnabled(Context context) {
         return Settings.Global.getInt(
                 context.getContentResolver(),
@@ -89,42 +92,37 @@ public class GoUtils {
     // 判断是否已在开发者选项中开启模拟位置权限（注意下面临时添加 @SuppressLint("wrongconstant") 以处理 addTestProvider 参数值的 lint 错误）
     @SuppressLint("wrongconstant")
     public static boolean isAllowMockLocation(Context context) {
-        boolean canMockPosition = false;
-        int index;
-
-        try {
-            LocationManager locationManager = (LocationManager) context.getSystemService(Context.LOCATION_SERVICE);//获得LocationManager引用
-
-            List<String> list = locationManager.getAllProviders();
-            for (index = 0; index < list.size(); index++) {
-                if (list.get(index).equals(LocationManager.GPS_PROVIDER)) {
-                    break;
-                }
-            }
-
-            if (index < list.size()) {
-                // 注意，由于 android api 问题，下面的参数会提示错误(以下参数是通过相关API获取的真实GPS参数，不是随便写的)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    locationManager.addTestProvider(LocationManager.GPS_PROVIDER, false, true, false,
-                            false, true, true, true, ProviderProperties.POWER_USAGE_HIGH, ProviderProperties.ACCURACY_FINE);
-                } else {
-                    locationManager.addTestProvider(LocationManager.GPS_PROVIDER, false, true, false,
-                            false, true, true, true, Criteria.POWER_HIGH, Criteria.ACCURACY_FINE);
-                }
-                canMockPosition = true;
-            }
-
-            // 模拟位置可用
-            if (canMockPosition) {
-                // remove test provider
-                locationManager.setTestProviderEnabled(LocationManager.GPS_PROVIDER, false);
-                locationManager.removeTestProvider(LocationManager.GPS_PROVIDER);
-            }
-        } catch (SecurityException e) {
-            e.printStackTrace();
+        LocationManager locationManager = (LocationManager) context.getSystemService(Context.LOCATION_SERVICE);
+        if (locationManager == null) {
+            return false;
         }
 
-        return canMockPosition;
+        try {
+            // 上次探测若因进程被杀未能清理，先移除残留（不存在时抛 IllegalArgumentException，忽略）
+            locationManager.removeTestProvider(PROBE_PROVIDER);
+        } catch (Exception ignore) {
+            // 无残留
+        }
+
+        try {
+            // 注意，由于 android api 问题，下面的参数会提示错误(以下参数是通过相关API获取的真实GPS参数，不是随便写的)
+            locationManager.addTestProvider(PROBE_PROVIDER, false, true, false,
+                    false, true, true, true, Criteria.POWER_HIGH, Criteria.ACCURACY_FINE);
+        } catch (SecurityException e) {
+            // 未将本应用选为"模拟位置信息应用"
+            return false;
+        } catch (IllegalArgumentException e) {
+            // 探测 provider 仍"已存在"（清理未生效）或个别 ROM 不接受自定义 provider 名：
+            // 两者都不是"未授权"信号，按已授权处理；未授权时 ServiceGo 注入会抛 SecurityException 并记日志
+            XLog.e("GOUTILS: addTestProvider probe 拒绝，按已授权处理 - " + e.getMessage());
+        }
+
+        try {
+            locationManager.removeTestProvider(PROBE_PROVIDER);
+        } catch (Exception ignore) {
+            // 已不存在
+        }
+        return true;
     }
 
     /**
