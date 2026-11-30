@@ -213,6 +213,12 @@ public class JoyStick extends View {
     }
 
     public void destroy() {
+        // 先停自动移动计时器：onFinish 会自我重启，不 cancel 会以 1Hz 永久回调并泄漏 Service 与全部悬浮窗
+        if (mTimer != null) {
+            mTimer.cancel();
+        }
+        isMove = false;
+
         if (mMapLayout.getParent() != null) {
             mWindowManager.removeViewImmediate(mMapLayout);
         }
