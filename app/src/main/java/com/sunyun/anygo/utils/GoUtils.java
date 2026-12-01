@@ -1,13 +1,12 @@
 package com.sunyun.anygo.utils;
 
-import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
-import android.location.Criteria;
 import android.location.LocationManager;
+import android.location.provider.ProviderProperties;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
@@ -89,8 +88,7 @@ public class GoUtils {
         return locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER);
     }
 
-    // 判断是否已在开发者选项中开启模拟位置权限（注意下面临时添加 @SuppressLint("wrongconstant") 以处理 addTestProvider 参数值的 lint 错误）
-    @SuppressLint("wrongconstant")
+    // 判断是否已在开发者选项中开启模拟位置权限
     public static boolean isAllowMockLocation(Context context) {
         LocationManager locationManager = (LocationManager) context.getSystemService(Context.LOCATION_SERVICE);
         if (locationManager == null) {
@@ -105,15 +103,16 @@ public class GoUtils {
         }
 
         try {
-            // 注意，由于 android api 问题，下面的参数会提示错误(以下参数是通过相关API获取的真实GPS参数，不是随便写的)
+            // ProviderProperties 常量为 int，minSdk 27 起即可传给 addTestProvider 的 int 重载（与 ServiceGo 一致）
             locationManager.addTestProvider(PROBE_PROVIDER, false, true, false,
-                    false, true, true, true, Criteria.POWER_HIGH, Criteria.ACCURACY_FINE);
+                    false, true, true, true, ProviderProperties.POWER_USAGE_HIGH, ProviderProperties.ACCURACY_FINE);
         } catch (SecurityException e) {
             // 未将本应用选为"模拟位置信息应用"
             return false;
-        } catch (IllegalArgumentException e) {
-            // 探测 provider 仍"已存在"（清理未生效）或个别 ROM 不接受自定义 provider 名：
-            // 两者都不是"未授权"信号，按已授权处理；未授权时 ServiceGo 注入会抛 SecurityException 并记日志
+        } catch (RuntimeException e) {
+            // 探测 provider 仍"已存在"（清理未生效）、个别 ROM 不接受自定义 provider 名等非标准异常：
+            // 这些都不是"未授权"信号（未授权只会抛 SecurityException），按已授权处理，
+            // 不让自检因 ROM 差异而崩溃；若实际未授权，ServiceGo 注入时会抛 SecurityException 并记日志
             XLog.e("GOUTILS: addTestProvider probe 拒绝，按已授权处理 - " + e.getMessage());
         }
 
